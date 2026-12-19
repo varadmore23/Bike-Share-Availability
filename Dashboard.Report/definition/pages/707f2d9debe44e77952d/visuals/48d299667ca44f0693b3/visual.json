@@ -1,0 +1,66 @@
+{
+ "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+ "name": "48d299667ca44f0693b3",
+ "position": {
+  "x": 106,
+  "y": 6,
+  "width": 1220,
+  "height": 101,
+  "z": 14,
+  "tabOrder": 14
+ },
+ "visual": {
+  "visualType": "textbox",
+  "objects": {
+   "general": [
+    {
+     "properties": {
+      "paragraphs": [
+       {
+        "textRuns": [
+         {
+          "value": "Bike-share Availability",
+          "textStyle": {
+           "fontSize": "31pt",
+           "fontFamily": "Segoe UI",
+           "color": "#F0F6FA",
+           "fontWeight": "bold"
+          }
+         }
+        ]
+       },
+       {
+        "textRuns": [
+         {
+          "value": "Citi Bike  /  New York & New Jersey  /  Latest station report",
+          "textStyle": {
+           "fontSize": "15pt",
+           "fontFamily": "Segoe UI",
+           "color": "#C2D1DC",
+           "fontWeight": "normal"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "visualContainerObjects": {
+   "background": [
+    {
+     "properties": {
+      "show": {
+       "expr": {
+        "Literal": {
+         "Value": "false"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,160 @@
+{
+ "name": "BikeShare",
+ "compatibilityLevel": 1550,
+ "model": {
+  "culture": "en-US",
+  "defaultPowerBIDataSourceVersion": "powerBI_V3",
+  "tables": [
+   {
+    "name": "Stations",
+    "columns": [
+     {
+      "name": "Station ID",
+      "dataType": "string",
+      "sourceColumn": "Station ID",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Station",
+      "dataType": "string",
+      "sourceColumn": "Station",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Latitude",
+      "dataType": "double",
+      "sourceColumn": "Latitude",
+      "summarizeBy": "none",
+      "dataCategory": "Latitude"
+     },
+     {
+      "name": "Longitude",
+      "dataType": "double",
+      "sourceColumn": "Longitude",
+      "summarizeBy": "none",
+      "dataCategory": "Longitude"
+     },
+     {
+      "name": "Rentable bikes",
+      "dataType": "int64",
+      "sourceColumn": "Rentable bikes",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Returnable docks",
+      "dataType": "int64",
+      "sourceColumn": "Returnable docks",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Pickup availability",
+      "dataType": "string",
+      "sourceColumn": "Pickup availability",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Return availability",
+      "dataType": "string",
+      "sourceColumn": "Return availability",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Reported UTC",
+      "dataType": "dateTime",
+      "sourceColumn": "Reported UTC",
+      "summarizeBy": "none",
+      "formatString": "yyyy-MM-dd HH:mm"
+     },
+     {
+      "name": "Service area",
+      "dataType": "string",
+      "sourceColumn": "Service area",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Rentable electric bikes",
+      "dataType": "int64",
+      "sourceColumn": "Rentable electric bikes",
+      "summarizeBy": "none"
+     },
+     {
+      "name": "Rentable other bikes",
+      "dataType": "int64",
+      "sourceColumn": "Rentable other bikes",
+      "summarizeBy": "none"
+     }
+    ],
+    "measures": [
+     {
+      "name": "Bikes for pickup",
+      "expression": "COALESCE(SUM(Stations[Rentable bikes]), 0)",
+      "formatString": "#,0"
+     },
+     {
+      "name": "Open return docks",
+      "expression": "COALESCE(SUM(Stations[Returnable docks]), 0)",
+      "formatString": "#,0"
+     },
+     {
+      "name": "Empty pickup stations",
+      "expression": "COALESCE(CALCULATE(COUNTROWS(Stations), KEEPFILTERS(Stations[Pickup availability] = \"Empty (0)\")), 0)",
+      "formatString": "#,0"
+     },
+     {
+      "name": "Station count",
+      "expression": "COUNTROWS(Stations)",
+      "formatString": "#,0"
+     },
+     {
+      "name": "Electric bikes",
+      "expression": "SUM(Stations[Rentable electric bikes])",
+      "formatString": "#,0"
+     },
+     {
+      "name": "Other bikes",
+      "expression": "SUM(Stations[Rentable other bikes])",
+      "formatString": "#,0"
+     }
+    ],
+    "partitions": [
+     {
+      "name": "Stations",
+      "mode": "import",
+      "source": {
+       "type": "m",
+       "expression": [
+        "let",
+        "    Feed = (path as text) as record =>",
+        "        Json.Document(Web.Contents(\"https://gbfs.lyft.com\", [RelativePath = \"gbfs/1.1/bkn/en/\" & path & \".json\"])),",
+        "    Info = Table.FromRecords(Feed(\"station_information\")[data][stations], {\"station_id\",\"name\",\"lat\",\"lon\",\"region_id\"}, MissingField.UseNull),",
+        "    Regions = Table.FromRecords(Feed(\"system_regions\")[data][regions], {\"region_id\",\"name\"}, MissingField.UseNull),",
+        "    Mapped = Table.NestedJoin(Info, {\"region_id\"}, Regions, {\"region_id\"}, \"Region\", JoinKind.LeftOuter),",
+        "    Areas = Table.ExpandTableColumn(Mapped,\"Region\",{\"name\"},{\"Service area\"}),",
+        "    StatusFeed = Feed(\"station_status\"),",
+        "    StatusFields = {\"num_ebikes_available\",\"num_bikes_available\",\"num_docks_available\",\"is_installed\",\"is_renting\",\"is_returning\",\"last_reported\"},",
+        "    Status = Table.FromRecords(StatusFeed[data][stations], {\"station_id\"} & StatusFields, MissingField.UseNull),",
+        "    Joined = Table.NestedJoin(Areas, {\"station_id\"}, Status, {\"station_id\"}, \"Status\", JoinKind.LeftOuter),",
+        "    Expanded = Table.ExpandTableColumn(Joined, \"Status\", StatusFields),",
+        "    Renamed = Table.RenameColumns(Expanded, {{\"station_id\",\"Station ID\"},{\"name\",\"Station\"},{\"lat\",\"Latitude\"},{\"lon\",\"Longitude\"}}),",
+        "    Bikes = Table.AddColumn(Renamed, \"Rentable bikes\", each if [is_installed]=1 and [is_renting]=1 then [num_bikes_available] else null, Int64.Type),",
+        "    Electric = Table.AddColumn(Bikes, \"Rentable electric bikes\", each if [Rentable bikes]=null or [num_ebikes_available]=null or [num_ebikes_available]<0 or [num_ebikes_available]>[Rentable bikes] then null else [num_ebikes_available], Int64.Type),",
+        "    Other = Table.AddColumn(Electric, \"Rentable other bikes\", each [Rentable bikes]-[Rentable electric bikes], Int64.Type),",
+        "    Docks = Table.AddColumn(Other, \"Returnable docks\", each if [is_installed]=1 and [is_returning]=1 then [num_docks_available] else null, Int64.Type),",
+        "    Band = (flag as nullable number, installed as nullable number, n as nullable number) as text =>",
+        "        if flag=null or installed=null then \"Unknown\" else if installed<>1 or flag<>1 then \"Service closed\" else if n=null then \"Unknown\" else if n=0 then \"Empty (0)\" else if n<=3 then \"Low (1–3)\" else \"Available (4+)\",",
+        "    Pickup = Table.AddColumn(Docks,\"Pickup availability\", each Band([is_renting],[is_installed],[Rentable bikes]),type text),",
+        "    Returns = Table.AddColumn(Pickup,\"Return availability\", each Band([is_returning],[is_installed],[Returnable docks]),type text),",
+        "    Reported = Table.AddColumn(Returns,\"Reported UTC\", each if [last_reported]=null or [last_reported]<=0 then null else #datetime(1970,1,1,0,0,0)+#duration(0,0,0,[last_reported]),type datetime),",
+        "    Selected = Table.SelectColumns(Reported,{\"Station ID\",\"Station\",\"Rentable electric bikes\",\"Rentable other bikes\",\"Service area\",\"Latitude\",\"Longitude\",\"Rentable bikes\",\"Returnable docks\",\"Pickup availability\",\"Return availability\",\"Reported UTC\"}),",
+        "    Assigned = Table.ReplaceValue(Selected,null,\"Unassigned\",Replacer.ReplaceValue,{\"Service area\"}),",
+        "    Typed = Table.TransformColumnTypes(Assigned,{{\"Service area\",type text},{\"Station ID\",type text},{\"Station\",type text},{\"Latitude\",type number},{\"Longitude\",type number}})",
+        "in",
+        "    Typed"
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
